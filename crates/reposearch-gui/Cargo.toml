@@ -1,0 +1,24 @@
+[package]
+name = "reposearch-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Native desktop GUI for offline local multi-repository code search"
+license = "MIT"
+publish = false
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+crossbeam-channel = "0.5"
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+egui = { version = "0.38", default-features = false }
+reposearch = { path = "../.." }
+reposearch-gui-core = { path = "../reposearch-gui-core" }
+
+[features]
+default = []
+# Opt-in only. The default renderer is glow (see SPEC D-02); wgpu is kept
+# behind an explicit feature so it can never affect default builds or CI.
+wgpu-backend = ["eframe/wgpu"]
+
+[lints.rust]
+unsafe_code = "forbid"
