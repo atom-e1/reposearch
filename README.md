@@ -1,30 +1,77 @@
 # reposearch
 
-`reposearch` is a fast, offline, single-binary code and documentation search tool
-for macOS and Linux. It indexes multiple local repositories into one shared
-SQLite database, gives you an FTS5/literal/regex search CLI, and exposes a
-read-only MCP stdio server so coding agents can search all of your local code
-from one place.
+`reposearch` is an ultra-fast, 100% offline local multi-repository code search
+suite for macOS and Linux — shipping a **5.1 MiB** single-binary CLI + read-only
+MCP stdio server (`reposearch`) alongside a **10.3 MiB** native Rust GPU
+desktop browser (`reposearch-gui`) built with `eframe`/`glow` (zero Electron,
+zero WebView, zero network calls).
 
-- **Local and offline** — no network calls, no telemetry, no cloud indexing.
-- **Safe Rust** — every crate module is `#![forbid(unsafe_code)]`; bundled
-  SQLite means no system SQLite dependency.
+## Screenshots
+
+### Split View (`⌘1`) — Multi-Repo Treemap Heatmap, Match Stream & Live Preview
+Instant multi-repository search with an interactive squarified heatmap + folder
+tree, virtualized match list (`↑`/`↓`/`j`/`k`), and off-UI-thread
+syntax-highlighted code preview with minimap ticks and **Open in Editor**.
+
+![Split View in Obsidian dark theme showing multi-repo treemap heatmap, match stream, and syntax-highlighted preview](docs/screenshots/split-view.png)
+
+### Branching Tree Canvas (`⌘2`) — Glowing Branches, Symbols, Reference Arcs & Radar Minimap
+Infinite dot-grid GPU pan/zoom canvas with frustum culling, lazy symbol
+expansion, a viewport-clamped Quick-Preview popover, glowing dashed cyan
+same-name reference arcs, and a 1:1 draggable bottom-left **Radar Minimap**.
+
+![Branching Tree Canvas showing glowing amber branches, expanded symbols, cyan reference arcs, quick preview popover, and radar minimap](docs/screenshots/tree-canvas.png)
+
+### Full Map Heatmap (`⌘M`) & Light Theme + Regex Mode
+Explore hit density across every registered repository in full-screen **Map
+View** (exact literal punctuation match `#![forbid(unsafe_code)]`), or switch
+to **Light** mode with Rust-syntax **Regex** search (`fn\s+zoom_\w+`).
+
+| Full Map Heatmap (`⌘M` · Literal Mode) | Light Theme (`⌘1` · Regex Mode) |
+| :---: | :---: |
+| ![Full-screen squarified multi-repo treemap heatmap](docs/screenshots/map-view.png) | ![Light theme Split View running regex search with symbol badge and minimap](docs/screenshots/split-light.png) |
+
+## Speed & Footprint (Measured on Apple Silicon, 10k-File / 40 MiB Corpus)
+
+| Benchmark | Measured | Notes |
+| --- | ---: | --- |
+| Warm FTS5 search (`reposearch`) | **0.08 ms** p50 · **0.37 ms** p95 | 10,000 files / 40 MiB across 8 repos |
+| Literal / sound-literal regex search | **0.36 ms** / **0.48 ms** p50 | Trigram prefiltered, zero full scans |
+| Full GUI keystroke pipeline (`PS-01`) | **1.7–2.0 ms** p50 · **2.1–2.5 ms** p95 | Search + 500-hit overlay + treemap + tree |
+| 100,000-file catalog (`PS-03`) | **19.7 ms** build · **7.2 MiB** heap | 500-hit overlay p95 **0.16 ms** |
+| Tree frustum cull proxy (`PS-08`) | **0.21 ms** p95 · max **88** primitives | 300 pan/zoom frames |
+| Live GPU cold startup (`--exit-after-first-frame`) | **108–133 ms** | Warm dyld cache, macOS Apple Silicon |
+| Concurrent reader during live indexing | **0.21 ms** p95 · **0** `SQLITE_BUSY` | SQLite WAL read-only GUI profile |
+| Stripped release binaries | **5.1 MiB** CLI · **10.3 MiB** GUI | Bundled SQLite + native GPU UI |
+
+*(All automated headless CI gates `PS-01`–`PS-09` and `PS-14` are reproducible via `scripts/check_gui_budgets.sh`; see [Automated headless CI gates](#automated-headless-ci-gates) and [Manual / hardware-gated checks](#manual--hardware-gated-checks-not-ci-enforced) below.)*
+
+## Key Features
+
+- **Local and offline** — no network calls, no telemetry, no cloud indexing
+  (enforced by `scripts/check_no_network_deps.sh`).
+- **Safe Rust** — every authored crate root is `#![forbid(unsafe_code)]`;
+  bundled SQLite means zero system database dependencies.
 - **Multi-repo** — register independent repositories and query across all of
-  them, with per-repo and per-extension filters.
+  them, with per-repo, extension, and path-glob filters.
 - **Three search modes** — FTS5 keyword/phrase/prefix/boolean, exact literal
   substring, and Rust-syntax regex.
+- **Native GPU GUI + interactive tour** — Split, Branching Tree, and Map views,
+  Obsidian/Light/System themes, drag-and-drop folder intake, and a built-in
+  `reposearch-gui --tour` walkthrough.
 - **Read-only MCP** — `list_repos`, `index_status`, `search_code`, and
   `get_file_snippet` over newline-delimited JSON-RPC 2.0.
 - **Jailed file access** — symlinks and path traversal are rejected at every
-  component, with atomic no-follow opens.
+  component, with atomic `O_NOFOLLOW` opens and zero UI-thread filesystem I/O.
 - **Secret-aware** — secret filenames/directories are excluded, and
   high-confidence credential patterns are filtered from both indexing and live
-  snippet reads.
+  reads.
 
 ## Requirements
 
 - macOS or Linux (Windows is not supported in v1).
-- A stable Rust toolchain to build and install.
+- A stable Rust toolchain to build from source (or download prebuilt macOS Apple
+  Silicon binaries from [Releases](https://github.com/atom-e1/reposearch/releases)).
 - No system SQLite, FTS5, or trigram extension is required; `rusqlite` uses the
   bundled SQLite build.
 
@@ -33,18 +80,20 @@ from one place.
 From a fresh clone:
 
 ```sh
-git clone <repository-url> reposearch
+git clone https://github.com/atom-e1/reposearch.git
 cd reposearch
 cargo install --path . --locked
+cargo install --path crates/reposearch-gui --locked
 ```
 
-This installs `reposearch` (and the benchmark harness `reposearch_bench`) into
+This installs `reposearch` (plus `reposearch_bench`) and `reposearch-gui` into
 `~/.cargo/bin`. Make sure that directory is on your `PATH`.
 
-Verify the CLI:
+Verify both binaries:
 
 ```sh
 reposearch --help
+reposearch-gui --help
 ```
 
 ## Quick start
@@ -61,7 +110,11 @@ reposearch add ~/code/notes --name notes
 # 3. Build or update the index.
 reposearch index
 
-# 4. Inspect what is registered and indexed.
+# 4. Launch the native GPU GUI (or add --tour for an interactive walkthrough).
+reposearch-gui
+reposearch-gui --tour
+
+# 5. Or inspect and search from the terminal.
 reposearch status
 reposearch status --json
 
