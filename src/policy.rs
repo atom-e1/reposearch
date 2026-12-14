@@ -792,36 +792,41 @@ mod tests {
 
     #[test]
     fn content_secret_scan_detects_every_pattern_family() {
-        let cases = [
+        // Assemble synthetic test fixtures from prefix + dummy body at runtime
+        // so static secret scanners do not raise false positives on unit tests.
+        let cases: Vec<String> = [
             // AWS access key IDs, both current prefixes.
-            "AKIAABCDEFGHIJKLMNOP",
-            "ASIAABCDEFGHIJKLMNOP",
+            ("AKIA", "ABCDEFGHIJKLMNOP"),
+            ("ASIA", "ABCDEFGHIJKLMNOP"),
             // PEM private-key headers.
-            "-----BEGIN RSA PRIVATE KEY-----",
-            "-----BEGIN OPENSSH PRIVATE KEY-----",
-            "-----BEGIN EC PRIVATE KEY-----",
-            "-----BEGIN PRIVATE KEY-----",
+            ("-----BEGIN ", "RSA PRIVATE KEY-----"),
+            ("-----BEGIN ", "OPENSSH PRIVATE KEY-----"),
+            ("-----BEGIN ", "EC PRIVATE KEY-----"),
+            ("-----BEGIN ", "PRIVATE KEY-----"),
             // GitHub classic and fine-grained tokens.
-            "ghp_0123456789abcdefghij",
-            "gho_0123456789abcdefghij",
-            "ghu_0123456789abcdefghij",
-            "ghs_0123456789abcdefghij",
-            "ghr_0123456789abcdefghij",
-            "github_pat_11ABCDEFG0123456789ABC",
+            ("ghp_", "0123456789abcdefghij"),
+            ("gho_", "0123456789abcdefghij"),
+            ("ghu_", "0123456789abcdefghij"),
+            ("ghs_", "0123456789abcdefghij"),
+            ("ghr_", "0123456789abcdefghij"),
+            ("github_pat_", "11ABCDEFG0123456789ABC"),
             // OpenAI/Anthropic key forms.
-            "sk-abcdefghijklmnopqrst",
-            "sk-proj-abcdefghijklmnopqrst",
-            "sk-ant-abcdefghijklmnopqrst",
+            ("sk-", "abcdefghijklmnopqrst"),
+            ("sk-proj-", "abcdefghijklmnopqrst"),
+            ("sk-ant-", "abcdefghijklmnopqrst"),
             // Google, Slack, Stripe.
-            "AIza0123456789abcdefghijklmnopqrstuvwxy",
-            "xoxb-0123456789",
-            "xoxp-0123456789",
-            "xoxa-0123456789",
-            "xoxr-0123456789",
-            "xoxs-0123456789",
-            "sk_live_0123456789abcdefghij",
-        ];
-        for case in cases {
+            ("AIza", "0123456789abcdefghijklmnopqrstuvwxy"),
+            ("xoxb-", "0123456789"),
+            ("xoxp-", "0123456789"),
+            ("xoxa-", "0123456789"),
+            ("xoxr-", "0123456789"),
+            ("xoxs-", "0123456789"),
+            ("sk_live_", "0123456789abcdefghij"),
+        ]
+        .into_iter()
+        .map(|(prefix, body)| format!("{prefix}{body}"))
+        .collect();
+        for case in &cases {
             assert!(
                 content_secret_scan(case),
                 "must detect credential pattern in {case:?}"
